@@ -1,0 +1,8 @@
+# Project dependencies: lint + tests, and the libraries the modules/notebooks import.
+ruff
+flake8
+pytest
+numpy
+pandas
+pyarrow
+matplotlib

@@ -1,0 +1,68 @@
+# Demo webapp: postgres + api + frontend. From the repo root: `docker compose up --build`.
+# - API docs (Swagger): http://localhost:8001/docs   (host 8001 -> container 8000)
+# - Frontend:           http://localhost:8502   (host 8502 -> container 8501)
+# `models/` and `data/` are bind-mounted (not baked into the image); if `models/` is empty
+# the API runs in popularity-only mode until the retriever vectors are exported there.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: recsys
+      POSTGRES_PASSWORD: recsys
+      POSTGRES_DB: recsys
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./webapp/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recsys"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  etl:  # one-shot: loads the parquet into postgres, then exits
+    build:
+      context: .
+      dockerfile: webapp/api/Dockerfile
+    command: python -m webapp.etl.populate_db
+    environment:
+      DATABASE_URL: postgresql+psycopg2://recsys:recsys@postgres:5432/recsys
+      DATA_DIR: /app/data/processed
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: webapp/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg2://recsys:recsys@postgres:5432/recsys
+      MODELS_DIR: /app/models
+      DATA_DIR: /app/data/processed
+    volumes:
+      - ./models:/app/models:ro
+      - ./data:/app/data:ro  # the LightGBM re-rank reads training history + t_val from here
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      etl:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      dockerfile: webapp/frontend/Dockerfile
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8502:8501"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

@@ -1,0 +1,66 @@
+[project]
+name = "amazon-vg-recsys"
+version = "0.1.0"
+description = "Real-time recommendation system on the Amazon Video_Games reviews dataset."
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "matplotlib",
+    "torch",
+]
+
+# Installed by `uv sync` (default). Lint + tests, mirrored by the CI.
+[dependency-groups]
+dev = [
+    "ruff",
+    "flake8",
+    "pytest",
+]
+# Opt-in group for running the notebooks locally: `uv sync --group notebook`.
+notebook = [
+    "jupyterlab",
+    "nbconvert",
+    "ipykernel",
+]
+# Model / retrieval / ranking stack (opt-in): `uv sync --group models`.
+# Portable CPU wheels by default. For a local GPU run, override torch with a CUDA build, e.g.
+#   uv pip install --reinstall-package torch --index-url https://download.pytorch.org/whl/cu128 torch
+models = [
+    "torch",
+    "faiss-cpu",
+    "lightgbm",
+    "scikit-learn",
+]
+# Opt-in group for running the demo webapp locally (no Docker): `uv sync --group webapp`.
+# CI keeps using the default `uv sync`, so lint/tests stay fast: `recsys.serving` only needs
+# NumPy (FAISS optional) and the LightGBM re-rank is imported lazily.
+webapp = [
+    "fastapi",
+    "uvicorn[standard]",
+    "streamlit",
+    "sqlalchemy>=2",
+    "psycopg2-binary",
+    "requests",
+    "faiss-cpu",
+    "lightgbm",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# src/ layout: the import package is `recsys`, under src/.
+[tool.hatch.build.targets.wheel]
+packages = ["src/recsys"]
+
+[tool.ruff]
+line-length = 100
+# src/ layout: tell ruff `recsys` is first-party so import sorting is identical across ruff
+# versions (otherwise some classify it as third-party and disagree on blank-line grouping).
+src = ["src"]
+extend-exclude = ["data", "notebook", ".ipynb_checkpoints"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["recsys"]
